@@ -873,46 +873,65 @@
                         end)
                     end)
 
-                    -- [Perfect Magic Desync Logic]
-                    local RealCFrame = nil
-                    local RealVelocity = nil
+                    -- [Perfect Magic Desync Logic - Updated]
+                    local realCFrame = nil
+                    local realVelocity = nil
+                    local isWallbangActive = false
+
+                    local WB_CONFIG = {
+                        Toggle = Toggles.Wallbang,
+                        Distance = 3,
+                        Priority = Enum.RenderPriority.Last.Value
+                    }
+
+                    local Character = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
 
                     RunService.Heartbeat:Connect(function()
                         pcall(function()
-                            local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-                            -- 발사 중(좌클릭)일 때만 데싱크를 작동시켜 게임 시작 시 캐릭터가 굳는 현상 방지
-                            local isShooting = UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
+                            local target = getgenv().currentTarget
+                            local hrp = Character:FindFirstChild("HumanoidRootPart")
                             
-                            if Toggles and Toggles.Wallbang and Toggles.Wallbang.Value and currentTarget and hrp and isShooting then
-                                -- 1. Heartbeat 마지막에 서버로 보낼 가짜 위치 지정 (정면 데싱크)
-                                RealCFrame = hrp.CFrame
-                                RealVelocity = hrp.AssemblyLinearVelocity
-                                
-                                local targetPos = currentTarget.Position
-                                local dist = Options.DesyncDist and Options.DesyncDist.Value or 3
-                                
-                                -- 상대방의 정면 위치 (서버와 남들한테 보이는 위치)
-                                local targetHRP = currentTarget.Parent:FindFirstChild("HumanoidRootPart")
-                                if targetHRP then
-                                    local fakePos = targetPos + (targetHRP.CFrame.LookVector * dist)
-                                    hrp.CFrame = CFrame.new(fakePos, targetPos)
+                            if WB_CONFIG.Toggle and WB_CONFIG.Toggle.Value and target and hrp and UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
+                                if not isWallbangActive then
+                                    realCFrame = hrp.CFrame
+                                    realVelocity = hrp.AssemblyLinearVelocity
+                                    isWallbangActive = true
+                                    
+                                    local targetHRP = target.Parent:FindFirstChild("HumanoidRootPart")
+                                    if targetHRP then
+                                        local offset = targetHRP.CFrame.LookVector * WB_CONFIG.Distance
+                                        local behindPos = targetHRP.Position + offset + Vector3.new(0, 2, 0)
+                                        
+                                        hrp.CFrame = CFrame.new(behindPos, targetHRP.Position)
+                                        hrp.AssemblyLinearVelocity = realVelocity
+                                    end
                                 end
                             end
                         end)
                     end)
 
-                    RunService:BindToRenderStep("RestoreDesyncPerfect", 150, function()
-                        pcall(function()
-                            local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-                            -- 2. 카메라(200) 및 물리엔진이 작동하기 전(150)에 진짜 위치로 완벽 복구
-                            if hrp and RealCFrame then
-                                hrp.CFrame = RealCFrame
-                                if RealVelocity then hrp.AssemblyLinearVelocity = RealVelocity end
-                                RealCFrame = nil
-                                RealVelocity = nil
+                    RunService:BindToRenderStep("WallbangRestore", WB_CONFIG.Priority, function()
+                        if isWallbangActive and realCFrame then
+                            local hrp = Character:FindFirstChild("HumanoidRootPart")
+                            if hrp then
+                                hrp.CFrame = realCFrame
+                                if realVelocity then
+                                    hrp.AssemblyLinearVelocity = realVelocity
+                                end
                             end
-                        end)
+                            
+                            isWallbangActive = false
+                            realCFrame = nil
+                            realVelocity = nil
+                        end
                     end)
+
+                    LocalPlayer.CharacterAdded:Connect(function(newChar)
+                        Character = newChar
+                        isWallbangActive = false
+                        realCFrame = nil
+                    end)
+
                     -- ════════════════════════════════════════════════════════════
                     -- 4. 무적 방어형 ㅈㄴ 많은 ESP (에러 절대 안남)
                     -- ════════════════════════════════════════════════════════════
@@ -1182,7 +1201,7 @@
                     local AA_Section = Tabs.Combat:AddLeftGroupbox('Animation Anti-Aim')
 
                     AA_Section:AddToggle('AAEnable', { Text = '안티 에임 활성화', Default = false })
-                    AA_Section:AddDropdown('AAMode', { Text = '애니메이션 모드', Default = 'Helicopter', Values = {'Helicopter', 'Spider', 'Breakdance', 'Headless', 'Exorcist'} })
+                    AA_Section:AddDropdown('AAMode', { Text = '애니메이션 모드', Default = 'Helicopter', Values = {'Helicopter', 'Spider', 'Breakdance', 'Headless', 'Exorcist', 'Floor', 'UpsideDown'} })
                     AA_Section:AddSlider('AASpeed', { Text = '애니메이션 속도', Default = 15, Min = 1, Max = 100, Rounding = 0 })
 
                     task.spawn(function()
@@ -1215,6 +1234,14 @@
                                         elseif mode == 'Exorcist' then
                                             if v.Name == "Waist" or v.Name == "Root" then
                                                 v.C0 = v.C0:Lerp(CFrame.Angles(math.rad(160), math.sin(t), 0), 0.1)
+                                            end
+                                        elseif mode == 'Floor' then
+                                            if v.Name == "Waist" or v.Name == "Root" then
+                                                v.C0 = v.C0:Lerp(CFrame.Angles(math.rad(90), 0, 0), 0.1)
+                                            end
+                                        elseif mode == 'UpsideDown' then
+                                            if v.Name == "Waist" or v.Name == "Root" then
+                                                v.C0 = v.C0:Lerp(CFrame.Angles(math.rad(180), 0, 0), 0.1)
                                             end
                                         end
                                     end
